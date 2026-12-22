@@ -89,6 +89,9 @@ const translations = {
     discountSort: 'সর্বোচ্চ ছাড়',
     noProductsFound: 'কোনো ফসল পাওয়া যায়নি',
     noProductsSub: 'অন্য ফিল্টার বা নাম লিখে অনুসন্ধান করে দেখুন।',
+    catalogErrorTitle: 'পণ্য লোড করা যায়নি',
+    catalogErrorSub: 'সার্ভারের সাথে সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।',
+    retry: 'আবার চেষ্টা করুন',
 
     // Product Card & Details
     harvested: 'ফসল তোলা',
@@ -444,6 +447,9 @@ const translations = {
     discountSort: 'Highest Discount',
     noProductsFound: 'No produce found',
     noProductsSub: 'Try searching with different filters or keywords.',
+    catalogErrorTitle: 'Could not load products',
+    catalogErrorSub: 'There was a problem connecting to the server. Please try again.',
+    retry: 'Try Again',
 
     // Product Card & Details
     harvested: 'Harvested',

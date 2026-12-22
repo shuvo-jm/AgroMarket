@@ -12,6 +12,7 @@ export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [category, setCategory] = useState(searchParams.get('category') || '');
@@ -34,7 +35,7 @@ export default function Catalog() {
     };
   }, [socket, searchParams]);
 
-  const fetchProducts = async () => {
+    const fetchProducts = async () => {
     try {
       setLoading(true);
       const query = new URLSearchParams();
@@ -45,8 +46,11 @@ export default function Catalog() {
 
       const res = await axios.get(`/api/products?${query.toString()}`);
       setProducts(res.data.products || []);
+      setError(false);
     } catch (err) {
       console.error('Error fetching catalog products:', err);
+      setProducts([]);
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -154,11 +158,26 @@ export default function Catalog() {
       </form>
 
       {/* Catalog Grid */}
+            {/* Catalog Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
           {[1, 2, 3, 4, 5, 6].map(n => (
             <div key={n} className="h-80 bg-slate-200 rounded-3xl"></div>
           ))}
+        </div>
+      ) : error ? (
+        <div className="bg-white p-12 text-center rounded-3xl border border-red-200 space-y-3">
+          <RefreshCw className="w-12 h-12 text-red-500 mx-auto" />
+          <h3 className="font-bold text-slate-800 text-base">{t('catalogErrorTitle')}</h3>
+          <p className="text-xs text-slate-500">{t('catalogErrorSub')}</p>
+          <button
+            type="button"
+            onClick={fetchProducts}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t('retry')}
+          </button>
         </div>
       ) : products.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
