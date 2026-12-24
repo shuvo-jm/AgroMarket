@@ -74,3 +74,16 @@ GitHub: https://github.com/YOUR_USERNAME
 ---
 
 **AgroMarket – Connecting Agriculture Through Technology.**
+---
+
+## Creator & License
+
+**Created by:** Mehebub Jaman
+
+**Copyright:** Copyright (c) 2026 Mehebub Jaman
+
+This project is licensed under the MIT License. You are free to use, copy,
+modify, merge, publish, distribute, sublicense, and sell copies of the software,
+provided that the original copyright notice and permission notice are included.
+
+See the [LICENSE](LICENSE) file for details.
