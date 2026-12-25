@@ -1,56 +1,187 @@
+
 @import "tailwindcss";
 
+/* =========================================
+   AgroMarket - Global Styles
+   Creator: Mehebub Jaman
+   Theme: Emerald Green + White
+========================================= */
+
 @layer base {
-  body {
-    font-family: 'Hind Siliguri', 'Inter', sans-serif;
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
   }
 
-  button, [role="button"], input[type="submit"], input[type="button"] {
+  html {
+    min-width: 320px;
+    scroll-behavior: smooth;
+    scroll-padding-top: 80px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    font-family: 'Hind Siliguri', 'Inter', sans-serif;
+    color: #1e293b;
+    background-color: #ecfdf5;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  [role="button"],
+  input[type="submit"],
+  input[type="button"],
+  input[type="reset"] {
     cursor: pointer;
+    font: inherit;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  input,
+  textarea,
+  select {
+    max-width: 100%;
+    font: inherit;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  img,
+  picture,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
+  }
+
+  img,
+  picture,
+  video {
+    height: auto;
+  }
+
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    color: #ffffff;
+    background-color: #059669;
   }
 }
 
-/* Custom Glassmorphism & Eco Gradient Utilities */
+/* =========================================
+   Glassmorphism
+========================================= */
+
 .glass-card {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(34, 197, 94, 0.15);
 }
 
+/* =========================================
+   Hero Gradient
+========================================= */
+
 .hero-gradient {
-  background: linear-gradient(135deg, #064e3b 0%, #047857 40%, #10b981 100%);
+  background: linear-gradient(
+    135deg,
+    #064e3b 0%,
+    #047857 40%,
+    #10b981 100%
+  );
 }
+
+/* =========================================
+   Freshness Animation
+========================================= */
 
 .freshness-pulse {
   animation: pulse-glow 2s infinite ease-in-out;
 }
 
-/* Hide scrollbar for clean chip rows */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
 @keyframes pulse-glow {
-  0%, 100% {
+  0%,
+  100% {
     box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4);
   }
+
   50% {
     box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
   }
 }
 
-/* Print Stylesheet for Single-Page Invoices */
+/* =========================================
+   Hide Scrollbar
+========================================= */
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* =========================================
+   Keyboard Accessibility
+========================================= */
+
+:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: 3px;
+}
+
+/* =========================================
+   Reduced Motion Accessibility
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================
+   Invoice Print Styles
+========================================= */
+
 @media print {
   @page {
     size: A4 portrait;
     margin: 6mm 8mm;
   }
 
-  html, body {
+  html,
+  body {
     background: white !important;
     color: black !important;
     height: auto !important;
@@ -63,7 +194,6 @@
     print-color-adjust: exact !important;
   }
 
-  /* Completely remove #root from print layout so background cards NEVER generate extra pages */
   #root {
     display: none !important;
     height: 0 !important;
@@ -106,4 +236,3 @@
     display: none !important;
   }
 }
-
