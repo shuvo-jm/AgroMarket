@@ -61,7 +61,9 @@ export default function BuyerOrders() {
 
   const handleReorder = (order) => {
     if (!order?.items || order.items.length === 0) return;
+
     let addedCount = 0;
+    let failedCount = 0;
 
     order.items.forEach((item) => {
       const productObj = {
@@ -74,17 +76,27 @@ export default function BuyerOrders() {
         base_price_bdt: item.unit_price_at_purchase_bdt,
         current_dynamic_price_bdt: item.unit_price_at_purchase_bdt,
         farm_name: item.farm_name,
-        farm_district: item.farm_district,
-        stock_quantity: 999
+        farm_district: item.farm_district
       };
-      addToCart(productObj, parseFloat(item.quantity) || 1, item.unit || 'kg');
-      addedCount += 1;
+
+      const added = addToCart(
+        productObj,
+        Number(item.quantity) || 1,
+        item.unit || 'kg'
+      );
+
+      if (added) {
+        addedCount += 1;
+      } else {
+        failedCount += 1;
+      }
     });
 
     setReorderModal({
       orderId: order.id,
       orderNumber: order.order_number,
-      count: addedCount
+      count: addedCount,
+      failedCount
     });
   };
 
@@ -1179,7 +1191,9 @@ export default function BuyerOrders() {
 
             {/* Title */}
             <h3 className="text-xl font-black text-slate-900 mb-1">
-              {lang === 'bn' ? 'পণ্য কার্টে যোগ করা হয়েছে!' : 'Items Reordered to Cart!'}
+              {reorderModal.count > 0
+                ? (lang === 'bn' ? 'পণ্য কার্টে যোগ করা হয়েছে!' : 'Items Reordered to Cart!')
+                : (lang === 'bn' ? 'কোনো পণ্য যোগ করা যায়নি' : 'No Items Added to Cart')}
             </h3>
 
             {/* Order Badge */}
@@ -1191,24 +1205,26 @@ export default function BuyerOrders() {
             {/* Description */}
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-6">
               {lang === 'bn'
-                ? `এই অর্ডার থেকে ${reorderModal.count}টি তাজা কৃষি পণ্য সফলভাবে আপনার কার্টে জমা করা হয়েছে। আপনি এখনই কার্ট দেখে চেকআউট সম্পন্ন করতে পারেন।`
-                : `${reorderModal.count} fresh agricultural items from this order have been added to your cart. Ready to proceed to checkout!`}
+                ? `${reorderModal.count}টি পণ্য কার্টে যোগ হয়েছে।${reorderModal.failedCount > 0 ? ` ${reorderModal.failedCount}টি পণ্য যোগ করা যায়নি। স্টক বা পণ্যের তথ্য পরীক্ষা করুন।` : ''}`
+                : `${reorderModal.count} item(s) added to your cart.${reorderModal.failedCount > 0 ? ` ${reorderModal.failedCount} item(s) could not be added. Please check product availability.` : ''}`}
             </p>
 
             {/* Action Buttons */}
             <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setReorderModal(null);
-                  navigate('/checkout');
-                }}
-                className="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <ShoppingCart className="w-4 h-4" />
-                <span>{lang === 'bn' ? 'কার্ট ও চেকআউট দেখুন' : 'View Cart & Checkout'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              {reorderModal.count > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReorderModal(null);
+                    navigate('/checkout');
+                  }}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>{lang === 'bn' ? 'কার্ট ও চেকআউট দেখুন' : 'View Cart & Checkout'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
 
               <button
                 type="button"

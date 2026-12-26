@@ -56,6 +56,7 @@ export default function ProductDetails() {
   const [quantity, setQuantity] = useState(1);
   const [selectedUnit, setSelectedUnit] = useState('kg');
   const [addedSuccess, setAddedSuccess] = useState(false);
+  const [cartError, setCartError] = useState('');
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [showFarmerModal, setShowFarmerModal] = useState(false);
@@ -159,6 +160,18 @@ export default function ProductDetails() {
   const unitPrice = dynamicPrice * unitMultiplier;
   const totalPrice = unitPrice * quantity;
 
+  // Calculate available quantity in the selected unit.
+  const stockQuantity = Number(product.stock_quantity);
+  const hasValidStock = Number.isFinite(stockQuantity) && stockQuantity >= 0;
+  const availableQuantity =
+    hasValidStock && selectedUnit === 'mon' && product.unit === 'kg'
+      ? Math.floor(stockQuantity / 40)
+      : stockQuantity;
+
+  const isOutOfStock = hasValidStock && availableQuantity < 1;
+  const isQuantityLimitReached =
+    hasValidStock && quantity >= availableQuantity;
+
   // Freshness and age calculations
   const ageInDays = parseFloat(product.age_in_days) || 0;
   const harvestAgeFormatted = formatHarvestAge(ageInDays, lang);
@@ -168,14 +181,39 @@ export default function ProductDetails() {
 
   // Handle Add to Cart
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedUnit);
+    setCartError('');
+    setAddedSuccess(false);
+
+    const added = addToCart(product, quantity, selectedUnit);
+
+    if (!added) {
+      setCartError(
+        lang === 'bn'
+          ? 'কার্টে যোগ করা যায়নি। স্টক বা পরিমাণ পরীক্ষা করে আবার চেষ্টা করুন।'
+          : 'Could not add this item. Please check the available stock and quantity.'
+      );
+      return;
+    }
+
     setAddedSuccess(true);
     setTimeout(() => setAddedSuccess(false), 2500);
   };
 
   // Handle Buy Now
   const handleBuyNow = () => {
-    addToCart(product, quantity, selectedUnit);
+    setCartError('');
+
+    const added = addToCart(product, quantity, selectedUnit);
+
+    if (!added) {
+      setCartError(
+        lang === 'bn'
+          ? 'পণ্যটি কার্টে যোগ করা যায়নি। স্টক ও পরিমাণ পরীক্ষা করুন।'
+          : 'Could not add this product. Please check the available stock and quantity.'
+      );
+      return;
+    }
+
     navigate('/checkout');
   };
 
@@ -769,8 +807,17 @@ export default function ProductDetails() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setQuantity(quantity + 1)}
-                    className="w-11 h-11 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-black text-lg transition-colors"
+                    onClick={() => {
+                      setCartError('');
+                      setQuantity((current) =>
+                        hasValidStock
+                          ? Math.min(current + 1, availableQuantity)
+                          : current + 1
+                      );
+                    }}
+                    disabled={isQuantityLimitReached || isOutOfStock}
+                    className="w-11 h-11 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-black text-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    aria-label={lang === 'bn' ? 'পরিমাণ বাড়ান' : 'Increase quantity'}
                   >
                     +
                   </button>
@@ -786,14 +833,31 @@ export default function ProductDetails() {
               </div>
             </div>
 
+            {/* Cart Error Message */}
+            {cartError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{cartError}</span>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-4 px-6 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-base border border-emerald-300 transition-all flex items-center justify-center gap-2 shadow-xs active:scale-98"
+                disabled={isOutOfStock}
+                className="w-full py-4 px-6 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-base border border-emerald-300 transition-all flex items-center justify-center gap-2 shadow-xs active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {addedSuccess ? (
+                {isOutOfStock ? (
+                  <>
+                    <AlertTriangle className="w-5 h-5 text-rose-600" />
+                    <span>{lang === 'bn' ? 'স্টক শেষ' : 'Out of Stock'}</span>
+                  </>
+                ) : addedSuccess ? (
                   <>
                     <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                     <span>{t('addedToCart')}</span>
@@ -809,10 +873,11 @@ export default function ProductDetails() {
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 active:scale-98 hover:translate-y-[-1px]"
+                disabled={isOutOfStock}
+                className="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 active:scale-98 hover:translate-y-[-1px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Zap className="w-5 h-5" />
-                <span>{t('buyNowBtn')}</span>
+                <span>{isOutOfStock ? (lang === 'bn' ? 'স্টক শেষ' : 'Out of Stock') : t('buyNowBtn')}</span>
               </button>
             </div>
 

@@ -26,6 +26,7 @@ export default function Wishlist() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [addedItemIds, setAddedItemIds] = useState({});
+  const [cartErrors, setCartErrors] = useState({});
 
   useEffect(() => {
     fetchWishlist();
@@ -66,10 +67,28 @@ export default function Wishlist() {
   };
 
   const handleAddToCart = (product) => {
-    addToCart(product, 1, product.unit || 'kg');
-    setAddedItemIds((prev) => ({ ...prev, [product.id]: true }));
+    const productId = product.id;
+
+    setCartErrors((prev) => ({ ...prev, [productId]: '' }));
+    setAddedItemIds((prev) => ({ ...prev, [productId]: false }));
+
+    const added = addToCart(product, 1, product.unit || 'kg');
+
+    if (!added) {
+      setCartErrors((prev) => ({
+        ...prev,
+        [productId]:
+          lang === 'bn'
+            ? 'কার্টে যোগ করা যায়নি। স্টক পরীক্ষা করুন।'
+            : 'Could not add this item. Please check its stock.'
+      }));
+      return;
+    }
+
+    setAddedItemIds((prev) => ({ ...prev, [productId]: true }));
+
     setTimeout(() => {
-      setAddedItemIds((prev) => ({ ...prev, [product.id]: false }));
+      setAddedItemIds((prev) => ({ ...prev, [productId]: false }));
     }, 2000);
   };
 
@@ -211,6 +230,16 @@ export default function Wishlist() {
                         </span>
                       )}
                     </div>
+
+                    {/* Cart Error Message */}
+                    {cartErrors[item.id] && (
+                      <div
+                        role="alert"
+                        className="mt-3 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold"
+                      >
+                        {cartErrors[item.id]}
+                      </div>
+                    )}
 
                     {/* Actions: Move to Cart */}
                     <button
