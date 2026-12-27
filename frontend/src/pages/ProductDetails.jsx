@@ -58,6 +58,8 @@ export default function ProductDetails() {
   const [addedSuccess, setAddedSuccess] = useState(false);
   const [cartError, setCartError] = useState('');
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+  const [wishlistError, setWishlistError] = useState('');
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [showFarmerModal, setShowFarmerModal] = useState(false);
   const [showChatModal, setShowChatModal] = useState(false);
@@ -80,6 +82,47 @@ export default function ProductDetails() {
   useEffect(() => {
     fetchProductDetails();
   }, [id]);
+
+  // Load the current user's saved state for this product.
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadWishlistState = async () => {
+      if (!user) {
+        setIsWishlisted(false);
+        setWishlistError('');
+        return;
+      }
+
+      const token = localStorage.getItem('agromarket_token');
+      if (!token) {
+        setIsWishlisted(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(getApiUrl('/api/wishlists'), {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) throw new Error('Could not load wishlist status.');
+
+        const data = await res.json();
+        const items = Array.isArray(data?.wishlist) ? data.wishlist : [];
+        const saved = items.some((item) => {
+          const productId = item.product_id ?? item.product?.id ?? item.id;
+          return Number(productId) === Number(id);
+        });
+
+        if (!cancelled) setIsWishlisted(saved);
+      } catch (err) {
+        console.error('Wishlist status error:', err);
+        if (!cancelled) setIsWishlisted(false);
+      }
+    };
+
+    loadWishlistState();
+    return () => { cancelled = true; };
+  }, [id, user?.id]);
 
   // Real-time produce stock update when purchases or seller adjustments occur
   useEffect(() => {
@@ -106,15 +149,24 @@ export default function ProductDetails() {
   const fetchProductDetails = async () => {
     try {
       setLoading(true);
+      setError(null);
+
       const res = await fetch(getApiUrl(`/api/products/${id}`));
       if (!res.ok) throw new Error('Product not found or failed to load.');
+
       const data = await res.json();
+
+      if (!data?.product) {
+        throw new Error('Product information is unavailable.');
+      }
+
       setProduct(data.product);
-      setReviews(data.reviews || []);
+      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
       setSelectedUnit(data.product.unit || 'kg');
       setSelectedImageIndex(0);
     } catch (err) {
-      setError(err.message);
+      setProduct(null);
+      setError(err.message || 'Failed to load product.');
     } finally {
       setLoading(false);
     }
@@ -149,10 +201,45 @@ export default function ProductDetails() {
   }
 
   // Price calculations
-  const basePrice = parseFloat(product.base_price_bdt);
-  const dynamicPrice = parseFloat(product.current_dynamic_price_bdt || product.base_price_bdt);
-  const hasDiscount = dynamicPrice < basePrice;
-  const discountPercent = hasDiscount ? Math.round(((basePrice - dynamicPrice) / basePrice) * 100) : 0;
+  const hasBasePriceValue =
+    product.base_price_bdt !== null &&
+    product.base_price_bdt !== undefined &&
+    product.base_price_bdt !== '';
+
+  const parsedBasePrice = Number(product.base_price_bdt);
+
+  const rawDynamicPrice =
+    product.current_dynamic_price_bdt === null ||
+    product.current_dynamic_price_bdt === undefined ||
+    product.current_dynamic_price_bdt === ''
+      ? product.base_price_bdt
+      : product.current_dynamic_price_bdt;
+
+  const parsedDynamicPrice = Number(rawDynamicPrice);
+
+  const hasValidPrice =
+    hasBasePriceValue &&
+    Number.isFinite(parsedBasePrice) &&
+    parsedBasePrice > 0 &&
+    Number.isFinite(parsedDynamicPrice) &&
+    parsedDynamicPrice > 0;
+
+  const basePrice = hasValidPrice ? parsedBasePrice : 0;
+  const dynamicPrice = hasValidPrice ? parsedDynamicPrice : 0;
+
+  const hasDiscount = basePrice > 0 && dynamicPrice < basePrice;
+  const discountPercent = hasDiscount
+    ? Math.round(((basePrice - dynamicPrice) / basePrice) * 100)
+    : 0;
+
+  const sellerRating = Number(product.seller_rating);
+  const sellerTotalRatings = Number(product.seller_total_ratings);
+  const hasSellerRating =
+    Number.isFinite(sellerRating) &&
+    sellerRating > 0 &&
+    sellerRating <= 5 &&
+    Number.isFinite(sellerTotalRatings) &&
+    sellerTotalRatings > 0;
 
   // Unit conversion logic: if base unit is kg, support Mon (40 kg)
   const isMon = selectedUnit === 'mon';
@@ -162,26 +249,47 @@ export default function ProductDetails() {
 
   // Calculate available quantity in the selected unit.
   const stockQuantity = Number(product.stock_quantity);
-  const hasValidStock = Number.isFinite(stockQuantity) && stockQuantity >= 0;
-  const availableQuantity =
-    hasValidStock && selectedUnit === 'mon' && product.unit === 'kg'
-      ? Math.floor(stockQuantity / 40)
-      : stockQuantity;
+  const hasValidStock =
+    product.stock_quantity !== null &&
+    product.stock_quantity !== undefined &&
+    product.stock_quantity !== '' &&
+    Number.isFinite(stockQuantity) &&
+    stockQuantity >= 0;
 
-  const isOutOfStock = hasValidStock && availableQuantity < 1;
+  const availableQuantity = hasValidStock
+    ? selectedUnit === 'mon' && product.unit === 'kg'
+      ? Math.floor(stockQuantity / 40)
+      : stockQuantity
+    : 0;
+
+  // Unknown stock is treated as unavailable until the API provides a valid value.
+  const isOutOfStock = !hasValidStock || availableQuantity < 1;
   const isQuantityLimitReached =
-    hasValidStock && quantity >= availableQuantity;
+    !hasValidStock || quantity >= availableQuantity;
 
   // Freshness and age calculations
-  const ageInDays = parseFloat(product.age_in_days) || 0;
+  const parsedAge = Number(product.age_in_days);
+  const ageInDays =
+    Number.isFinite(parsedAge) && parsedAge >= 0 ? parsedAge : 0;
+
   const harvestAgeFormatted = formatHarvestAge(ageInDays, lang);
-  const maxShelfLife = product.max_shelf_life_days || 7;
+  const parsedShelfLife = Number(product.max_shelf_life_days);
+  const maxShelfLife =
+    Number.isFinite(parsedShelfLife) && parsedShelfLife > 0
+      ? parsedShelfLife
+      : 7;
   const agePercent = Math.min(100, Math.round((ageInDays / maxShelfLife) * 100));
   const remainingDays = Math.max(0, (maxShelfLife - ageInDays).toFixed(1));
 
   // Handle Add to Cart
   const handleAddToCart = () => {
     setCartError('');
+    if (!hasValidPrice) {
+      setCartError(lang === 'bn'
+        ? 'এই পণ্যের সঠিক মূল্য পাওয়া যাচ্ছে না।'
+        : 'A valid price is not available for this product.');
+      return;
+    }
     setAddedSuccess(false);
 
     const added = addToCart(product, quantity, selectedUnit);
@@ -202,6 +310,12 @@ export default function ProductDetails() {
   // Handle Buy Now
   const handleBuyNow = () => {
     setCartError('');
+    if (!hasValidPrice) {
+      setCartError(lang === 'bn'
+        ? 'এই পণ্যের সঠিক মূল্য পাওয়া যাচ্ছে না।'
+        : 'A valid price is not available for this product.');
+      return;
+    }
 
     const added = addToCart(product, quantity, selectedUnit);
 
@@ -219,30 +333,65 @@ export default function ProductDetails() {
 
   // Handle Wishlist Toggle
   const handleToggleWishlist = async () => {
-    try {
-      const nextState = !isWishlisted;
-      setIsWishlisted(nextState);
-      const token = localStorage.getItem('agromarket_token');
+    if (!user) {
+      navigate('/login');
+      return;
+    }
 
-      if (nextState) {
-        await fetch(getApiUrl('/api/wishlists'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({ productId: product.id })
-        });
-      } else {
-        await fetch(getApiUrl(`/api/wishlists/${product.id}`), {
-          method: 'DELETE',
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          }
-        });
+    const token = localStorage.getItem('agromarket_token');
+
+    if (!token || wishlistLoading) {
+      setWishlistError(
+        lang === 'bn'
+          ? 'Wishlist ব্যবহার করতে আবার লগইন করুন।'
+          : 'Please log in again to update your wishlist.'
+      );
+      return;
+    }
+
+    const nextState = !isWishlisted;
+
+    try {
+      setWishlistLoading(true);
+      setWishlistError('');
+
+      const res = nextState
+        ? await fetch(getApiUrl('/api/wishlists'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ productId: product.id })
+          })
+        : await fetch(getApiUrl(`/api/wishlists/${product.id}`), {
+            method: 'DELETE',
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          });
+
+      if (!res.ok) {
+        let message = '';
+        try {
+          const data = await res.json();
+          message = data.message || '';
+        } catch {
+          // The server may return an empty or non-JSON error response.
+        }
+        throw new Error(message || 'Wishlist update failed.');
       }
+
+      setIsWishlisted(nextState);
     } catch (err) {
       console.error('Wishlist toggle error:', err);
+      setWishlistError(
+        lang === 'bn'
+          ? 'Wishlist আপডেট করা যায়নি। আবার চেষ্টা করুন।'
+          : 'Could not update your wishlist. Please try again.'
+      );
+    } finally {
+      setWishlistLoading(false);
     }
   };
 
@@ -270,28 +419,39 @@ export default function ProductDetails() {
         })
       });
 
-      if (res.ok) {
-        const newReview = await res.json();
-        setReviews([newReview, ...reviews]);
-        setUserComment('');
-        setReviewMessage({ type: 'success', text: 'রিভিউ সফলভাবে গৃহীত হয়েছে!' });
-      } else {
-        // Fallback local display if reviews route is still being configured
-        setReviews([
-          {
-            id: Date.now(),
-            buyer_name: user.fullName || 'ক্রেতা',
-            rating: userRating,
-            comment: userComment,
-            created_at: new Date().toISOString()
-          },
-          ...reviews
-        ]);
-        setUserComment('');
-        setReviewMessage({ type: 'success', text: 'ধন্যবাদ! আপনার রিভিউ যোগ করা হয়েছে।' });
+      if (!res.ok) {
+        let message = '';
+        try {
+          const data = await res.json();
+          message = data.message || '';
+        } catch {
+          // The server may return an empty or non-JSON error response.
+        }
+        throw new Error(message || 'Review submission failed.');
       }
+
+      const responseData = await res.json();
+      const newReview = responseData.review || responseData;
+
+      if (!newReview || typeof newReview !== 'object' || !newReview.id) {
+        throw new Error('The server did not return a valid saved review.');
+      }
+
+      setReviews((prev) => [newReview, ...prev]);
+      setUserComment('');
+      setReviewMessage({
+        type: 'success',
+        text: lang === 'bn'
+          ? 'রিভিউ সফলভাবে জমা হয়েছে!'
+          : 'Your review was submitted successfully.'
+      });
     } catch (err) {
-      setReviewMessage({ type: 'info', text: 'রিভিউ সংরক্ষিত হয়েছে।' });
+      setReviewMessage({
+        type: 'error',
+        text: lang === 'bn'
+          ? 'রিভিউ জমা হয়নি। আবার চেষ্টা করুন।'
+          : err.message || 'Your review could not be submitted.'
+      });
     } finally {
       setSubmittingReview(false);
       setTimeout(() => setReviewMessage(null), 4000);
@@ -398,6 +558,14 @@ export default function ProductDetails() {
       setIsDeletingReview(false);
     }
   };
+
+  const reviewRatings = reviews
+    .map((review) => Number(review.rating))
+    .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
+
+  const averageReviewRating = reviewRatings.length
+    ? reviewRatings.reduce((total, rating) => total + rating, 0) / reviewRatings.length
+    : null;
 
   const displayTitle = lang === 'bn' && product.title_bn ? product.title_bn : product.title;
 
@@ -561,7 +729,7 @@ export default function ProductDetails() {
             {/* Freshness Timeline Progress Bar */}
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-semibold text-emerald-200">
-                <span>{lang === 'bn' ? '১০০% তাজা (ফসল কাটার সময়)' : '100% Peak Fresh'}</span>
+                <span>{lang === 'bn' ? 'ফসল সংগ্রহের সময়' : 'At harvest'}</span>
                 <span>{lang === 'bn' ? 'সর্বোচ্চ স্থায়িত্ব' : 'Max Shelf Life'} ({maxShelfLife} {t('shelfLifeDays')})</span>
               </div>
               <div className="w-full h-3 bg-emerald-950/60 rounded-full overflow-hidden p-0.5 border border-emerald-700/50">
@@ -676,7 +844,9 @@ export default function ProductDetails() {
                 <button
                   type="button"
                   onClick={handleToggleWishlist}
-                  className={`p-2.5 rounded-xl border transition-all ${isWishlisted
+                  disabled={wishlistLoading}
+                  aria-pressed={isWishlisted}
+                  className={`p-2.5 rounded-xl border transition-all disabled:opacity-50 ${isWishlisted
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-300 shadow-xs'
                       : 'bg-slate-50 text-slate-400 border-slate-200 hover:text-emerald-700 hover:border-emerald-300'
                     }`}
@@ -685,6 +855,12 @@ export default function ProductDetails() {
                   <Bookmark className={`w-4 h-4 ${isWishlisted ? 'fill-emerald-600 text-emerald-600' : ''}`} />
                 </button>
               </div>
+
+              {wishlistError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 mb-2">
+                  {wishlistError}
+                </p>
+              )}
 
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
                 {displayTitle}
@@ -703,15 +879,28 @@ export default function ProductDetails() {
                 <span className="text-slate-300">|</span>
                 <div className="flex items-center gap-1 text-amber-500 font-bold">
                   <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  <span>{product.seller_rating ? parseFloat(product.seller_rating).toFixed(1) : '4.9'}</span>
-                  <span className="text-slate-400 font-normal">({reviews.length} {t('customerReviews')})</span>
+                  {hasSellerRating ? (
+                    <>
+                      <span>{sellerRating.toFixed(1)}</span>
+                      <span className="text-slate-400 font-normal">
+                        ({sellerTotalRatings} {lang === 'bn' ? 'টি রেটিং' : 'ratings'})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-slate-500 font-normal">
+                      {lang === 'bn' ? 'নতুন বিক্রেতা' : 'No seller rating yet'}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
 
             {/* Description */}
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              {product.description || 'বাংলাদেশের স্থানীয় খামার থেকে স্বাস্থ্যসম্মত উপায়ে চাষকৃত সেরা মানের তাজা ফসল। কোনো প্রকার ক্ষতিকর রাসায়নিক কীটনাশক ছাড়াই সংগৃহীত।'}
+              {product.description ||
+                (lang === 'bn'
+                  ? 'এই পণ্যের বিস্তারিত বিবরণ এখনো যোগ করা হয়নি।'
+                  : 'No product description has been provided yet.')}
             </p>
 
             {/* Price Box with Dynamic Aging Decay */}
@@ -722,7 +911,9 @@ export default function ProductDetails() {
                 </span>
                 <div className="flex items-baseline gap-2">
                   <span className="text-3xl sm:text-4xl font-black text-emerald-800">
-                    ৳{lang === 'bn' ? unitPrice.toLocaleString('bn-BD') : unitPrice.toLocaleString('en-US')}
+                    {hasValidPrice
+                      ? `৳${lang === 'bn' ? unitPrice.toLocaleString('bn-BD') : unitPrice.toLocaleString('en-US')}`
+                      : (lang === 'bn' ? 'মূল্য পাওয়া যায়নি' : 'Price unavailable')}
                   </span>
                   <span className="text-sm font-bold text-slate-600">
                     / {t(selectedUnit) || selectedUnit}
@@ -745,9 +936,13 @@ export default function ProductDetails() {
               <div className="text-right">
                 <span className="text-xs font-bold text-slate-500 block mb-1">{t('availableStock')}</span>
                 <span className="text-lg font-extrabold text-slate-800">
-                  {product.stock_quantity} {t(product.unit) || product.unit}
+                  {hasValidStock
+                    ? `${product.stock_quantity} ${t(product.unit) || product.unit}`
+                    : lang === 'bn' ? 'স্টকের তথ্য নেই' : 'Stock unavailable'}
                 </span>
-                {product.stock_quantity <= product.low_stock_threshold && (
+                {hasValidStock &&
+                  Number.isFinite(Number(product.low_stock_threshold)) &&
+                  stockQuantity <= Number(product.low_stock_threshold) && (
                   <span className="block text-[11px] font-bold text-amber-600">
                     {lang === 'bn' ? '⚠️ সীমিত স্টক বাকি আছে!' : '⚠️ Low Stock Remaining!'}
                   </span>
@@ -771,7 +966,9 @@ export default function ProductDetails() {
                       }`}
                   >
                     <span>{t('kg')}</span>
-                    <span className="text-xs text-slate-500">৳{dynamicPrice}/কেজি</span>
+                    <span className="text-xs text-slate-500">
+                      {hasValidPrice ? `৳${dynamicPrice}/কেজি` : (lang === 'bn' ? 'মূল্য নেই' : 'No price')}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -828,7 +1025,9 @@ export default function ProductDetails() {
               <div className="text-right">
                 <span className="text-xs font-bold text-slate-500 block mb-0.5">{t('totalPrice')}</span>
                 <span className="text-2xl sm:text-3xl font-black text-emerald-900">
-                  ৳{lang === 'bn' ? totalPrice.toLocaleString('bn-BD') : totalPrice.toLocaleString('en-US')}
+                  {hasValidPrice
+                    ? `৳${lang === 'bn' ? totalPrice.toLocaleString('bn-BD') : totalPrice.toLocaleString('en-US')}`
+                    : '—'}
                 </span>
               </div>
             </div>
@@ -849,7 +1048,7 @@ export default function ProductDetails() {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={isOutOfStock}
+                disabled={isOutOfStock || !hasValidPrice}
                 className="w-full py-4 px-6 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-base border border-emerald-300 transition-all flex items-center justify-center gap-2 shadow-xs active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isOutOfStock ? (
@@ -873,7 +1072,7 @@ export default function ProductDetails() {
               <button
                 type="button"
                 onClick={handleBuyNow}
-                disabled={isOutOfStock}
+                disabled={isOutOfStock || !hasValidPrice}
                 className="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 active:scale-98 hover:translate-y-[-1px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Zap className="w-5 h-5" />
@@ -886,8 +1085,8 @@ export default function ProductDetails() {
               <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
                 {lang === 'bn'
-                  ? 'সরাসরি খামারি ডেলিভারি অথবা খামার থেকে নিজে সংগ্রহের সুযোগ। ১০০% পেমেন্ট সুরক্ষা।'
-                  : 'Direct farmer dispatch or self-pickup from farm. 100% genuine agri-freshness guarantee.'}
+                  ? 'বিক্রেতার সাথে ডেলিভারি বা খামার থেকে সংগ্রহের বিষয়টি নিশ্চিত করুন।'
+                  : 'Please confirm delivery or farm pickup arrangements with the seller.'}
               </span>
             </div>
           </div>
@@ -909,15 +1108,26 @@ export default function ProductDetails() {
 
           <div className="flex items-center gap-3 bg-amber-50 px-5 py-2.5 rounded-2xl border border-amber-200">
             <span className="text-3xl font-black text-amber-900">
-              {product.seller_rating ? parseFloat(product.seller_rating).toFixed(1) : '4.9'}
+              {averageReviewRating !== null ? averageReviewRating.toFixed(1) : '—'}
             </span>
             <div>
               <div className="flex items-center text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Star
+                    key={star}
+                    className={`w-4 h-4 ${
+                      averageReviewRating !== null && star <= Math.round(averageReviewRating)
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'text-amber-200'
+                    }`}
+                  />
                 ))}
               </div>
-              <span className="text-[11px] font-bold text-amber-800">{lang === 'bn' ? 'গড় রেটিং' : 'Average Rating'}</span>
+              <span className="text-[11px] font-bold text-amber-800">
+                {averageReviewRating !== null
+                  ? (lang === 'bn' ? 'ক্রেতাদের গড় রেটিং' : 'Average customer rating')
+                  : (lang === 'bn' ? 'এখনো কোনো রেটিং নেই' : 'No ratings yet')}
+              </span>
             </div>
           </div>
         </div>
@@ -929,7 +1139,14 @@ export default function ProductDetails() {
           </h3>
 
           {reviewMessage && (
-            <div className="mb-4 p-3 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold">
+            <div
+              role="status"
+              className={`mb-4 p-3 rounded-xl text-xs font-bold ${
+                reviewMessage.type === 'success'
+                  ? 'bg-emerald-100 text-emerald-900'
+                  : 'bg-rose-100 text-rose-900'
+              }`}
+            >
               {reviewMessage.text}
             </div>
           )}
