@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { Sprout, ShoppingBag, ShieldCheck, User, Phone, Mail, Lock, MapPin, Building2, CreditCard, ArrowRight, AlertCircle } from 'lucide-react';
+import { Sprout, ShoppingBag, ShieldCheck, User, Phone, Mail, Lock, Eye, EyeOff, Building2, CreditCard, ArrowRight, AlertCircle } from 'lucide-react';
 
 const DIVISIONS = [
   'Dhaka', 'Rajshahi', 'Rangpur', 'Chattogram', 'Khulna', 'Barishal', 'Sylhet', 'Mymensingh'
@@ -30,6 +30,8 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [division, setDivision] = useState('Rajshahi');
   const [district, setDistrict] = useState('Rajshahi');
   const [upazila, setUpazila] = useState('');
@@ -63,59 +65,69 @@ export default function Register() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
     setErrorMessage('');
 
-    if (!fullName || !phone || !password) {
-      setErrorMessage(t('fullNameLabel') + ', ' + t('phoneLabel') + ' & ' + t('passwordLabel') + ' required.');
+    const cleanFullName = fullName.trim();
+    const cleanPhone = phone.trim();
+    const cleanEmail = email.trim();
+    const cleanFarmName = farmName.trim();
+    const cleanFarmDistrict = farmDistrict.trim();
+
+    if (!cleanFullName || !cleanPhone || !password) {
+      setErrorMessage(t('registerRequiredFields'));
       return;
     }
 
     if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+      setErrorMessage(t('registerPasswordLength'));
       return;
     }
 
     if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match.');
+      setErrorMessage(t('registerPasswordMismatch'));
       return;
     }
 
-    if (role === 'seller' && (!farmName || !farmDistrict)) {
-      setErrorMessage('Farm name and district are required for Farmer registration.');
+    if (role === 'seller' && (!cleanFarmName || !cleanFarmDistrict)) {
+      setErrorMessage(t('registerSellerRequired'));
       return;
     }
 
     const payload = {
-      fullName,
-      email,
-      phone,
+      fullName: cleanFullName,
+      email: cleanEmail,
+      phone: cleanPhone,
       password,
       role,
       division,
       district,
-      upazila,
-      address,
+      upazila: upazila.trim(),
+      address: address.trim(),
       ...(role === 'seller' && {
-        farmName,
+        farmName: cleanFarmName,
         farmDivision,
-        farmDistrict,
-        farmUpazila,
-        farmAddress: farmAddress || address,
-        nidTradeLicense,
+        farmDistrict: cleanFarmDistrict,
+        farmUpazila: farmUpazila.trim(),
+        farmAddress: farmAddress.trim() || address.trim(),
+        nidTradeLicense: nidTradeLicense.trim(),
         payoutMethod,
-        payoutNumber: payoutNumber || phone
+        payoutNumber: payoutNumber.trim() || cleanPhone
       })
     };
 
-    const res = await registerUser(payload);
-    if (res.success) {
-      if (role === 'seller') {
-        navigate('/seller/dashboard');
+    try {
+      const res = await registerUser(payload);
+
+      if (res?.success) {
+        navigate(role === 'seller' ? '/seller/dashboard' : '/');
       } else {
-        navigate('/');
+        setErrorMessage(res?.message || t('authUnexpectedError'));
       }
-    } else {
-      setErrorMessage(res.message);
+    } catch {
+      setErrorMessage(t('authUnexpectedError'));
     }
   };
 
@@ -167,7 +179,10 @@ export default function Register() {
 
         {/* Error Alert */}
         {errorMessage && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-2 mb-6">
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-2 mb-6"
+          >
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -245,13 +260,26 @@ export default function Register() {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setErrorMessage('');
+                    }}
                     placeholder="••••••••"
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none"
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((previous) => !previous)}
+                    aria-label={t(showPassword ? 'hidePassword' : 'showPassword')}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -262,13 +290,26 @@ export default function Register() {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input
-                    type="password"
+                    type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      setErrorMessage('');
+                    }}
                     placeholder="••••••••"
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none"
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((previous) => !previous)}
+                    aria-label={t(showConfirmPassword ? 'hidePassword' : 'showPassword')}
+                    aria-pressed={showConfirmPassword}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
             </div>
