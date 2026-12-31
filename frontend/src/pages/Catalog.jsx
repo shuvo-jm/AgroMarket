@@ -41,21 +41,29 @@ const CATEGORY_MAP = {
 const normalize = (value) =>
   String(value ?? '').trim().toLocaleLowerCase();
 
-const getProductPrice = (product) => {
-  const price = Number(
-    product.current_dynamic_price_bdt ??
-    product.base_price_bdt
-  );
+const toFiniteNumber = (value) => {
+  if (
+    value === null ||
+    value === undefined ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return null;
+  }
 
-  return Number.isFinite(price) ? price : null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 };
 
+const getProductPrice = (product) =>
+  toFiniteNumber(product.current_dynamic_price_bdt) ??
+  toFiniteNumber(product.base_price_bdt);
+
 const getProductDiscount = (product) => {
-  const basePrice = Number(product.base_price_bdt);
+  const basePrice = toFiniteNumber(product.base_price_bdt);
   const currentPrice = getProductPrice(product);
 
   if (
-    !Number.isFinite(basePrice) ||
+    basePrice === null ||
     currentPrice === null ||
     basePrice <= 0
   ) {
@@ -78,15 +86,59 @@ const DEFAULT_FILTERS = {
   inStockOnly: false
 };
 
-const getFiltersFromParams = (params) => ({
-  search: params.get('search') || '',
-  category: params.get('category') || '',
-  division: params.get('division') || '',
-  sort: params.get('sort') || 'freshness',
-  minPrice: params.get('minPrice') || '',
-  maxPrice: params.get('maxPrice') || '',
-  inStockOnly: params.get('inStock') === 'true'
-});
+const ALLOWED_DIVISIONS = [
+  'Rajshahi',
+  'Rangpur',
+  'Dhaka',
+  'Chattogram'
+];
+
+const ALLOWED_SORTS = [
+  'freshness',
+  'price_asc',
+  'price_desc',
+  'discount'
+];
+
+const isValidPriceInput = (value) => {
+  if (value === '') return true;
+
+  const number = toFiniteNumber(value);
+  return number !== null && number >= 0;
+};
+
+const getFiltersFromParams = (params) => {
+  const category = params.get('category') || '';
+  const division = params.get('division') || '';
+  const sort = params.get('sort') || 'freshness';
+
+  let minPrice = params.get('minPrice') || '';
+  let maxPrice = params.get('maxPrice') || '';
+
+  if (!isValidPriceInput(minPrice)) minPrice = '';
+  if (!isValidPriceInput(maxPrice)) maxPrice = '';
+
+  if (
+    minPrice !== '' &&
+    maxPrice !== '' &&
+    Number(minPrice) > Number(maxPrice)
+  ) {
+    minPrice = '';
+    maxPrice = '';
+  }
+
+  return {
+    search: (params.get('search') || '').trim(),
+    category: Object.prototype.hasOwnProperty.call(CATEGORY_MAP, category)
+      ? category
+      : '',
+    division: ALLOWED_DIVISIONS.includes(division) ? division : '',
+    sort: ALLOWED_SORTS.includes(sort) ? sort : 'freshness',
+    minPrice,
+    maxPrice,
+    inStockOnly: params.get('inStock') === 'true'
+  };
+};
 
 export default function Catalog() {
   const { t, lang } = useLanguage();
@@ -264,9 +316,9 @@ export default function Catalog() {
 
       // Stock availability
       if (inStockOnly) {
-        const stock = Number(product.stock_quantity ?? 0);
+        const stock = toFiniteNumber(product.stock_quantity);
 
-        if (!Number.isFinite(stock) || stock <= 0) {
+        if (stock === null || stock <= 0) {
           return false;
         }
       }
@@ -281,17 +333,27 @@ export default function Catalog() {
 
       switch (sort) {
         case 'price_asc':
+          if (priceA === Infinity && priceB === Infinity) return 0;
+          if (priceA === Infinity) return 1;
+          if (priceB === Infinity) return -1;
           return priceA - priceB;
 
         case 'price_desc':
+          if (priceA === Infinity && priceB === Infinity) return 0;
+          if (priceA === Infinity) return 1;
+          if (priceB === Infinity) return -1;
           return priceB - priceA;
 
         case 'discount':
           return getProductDiscount(b) - getProductDiscount(a);
 
         case 'freshness': {
-          const ageA = Number(a.age_in_days ?? Infinity);
-          const ageB = Number(b.age_in_days ?? Infinity);
+          const ageA = toFiniteNumber(a.age_in_days);
+          const ageB = toFiniteNumber(b.age_in_days);
+
+          if (ageA === null && ageB === null) return 0;
+          if (ageA === null) return 1;
+          if (ageB === null) return -1;
 
           return ageA - ageB;
         }
