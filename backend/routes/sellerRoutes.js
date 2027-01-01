@@ -14,34 +14,37 @@ import {
   updateSellerProfile,
   softDeleteSellerOrder
 } from '../controllers/sellerController.js';
-import { verifyToken } from '../middleware/authMiddleware.js';
+
+import {
+  verifyToken,
+  requireRole,
+  requireSellerProfile
+} from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-// Middleware: if bearer token is present verify it, otherwise proceed
-const softAuth = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return verifyToken(req, res, next);
-  }
-  next();
-};
-
-// Public storefront
+// Public storefront remains accessible without login.
 router.get('/storefront/:sellerId', getStorefront);
 
-// Protected Seller Portal Endpoints
-router.get('/dashboard', softAuth, getSellerDashboardStats);
-router.get('/products', softAuth, getSellerProducts);
-router.get('/products/:id', softAuth, getSellerProductById);
-router.post('/products', softAuth, createProduct);
-router.put('/products/:id', softAuth, updateProduct);
-router.patch('/products/:id/stock', softAuth, updateProductStock);
-router.delete('/products/:id', softAuth, deleteProduct);
-router.get('/orders', softAuth, getSellerOrders);
-router.patch('/orders/:id/status', softAuth, updateSellerOrderStatus);
-router.delete('/orders/:id', softAuth, softDeleteSellerOrder);
-router.get('/profile', softAuth, getSellerProfile);
-router.put('/profile', softAuth, updateSellerProfile);
+// All seller portal routes require a valid seller account and profile.
+router.use(verifyToken);
+router.use(requireRole('seller'));
+router.use(requireSellerProfile);
+
+router.get('/dashboard', getSellerDashboardStats);
+
+router.get('/products', getSellerProducts);
+router.get('/products/:id', getSellerProductById);
+router.post('/products', createProduct);
+router.put('/products/:id', updateProduct);
+router.patch('/products/:id/stock', updateProductStock);
+router.delete('/products/:id', deleteProduct);
+
+router.get('/orders', getSellerOrders);
+router.patch('/orders/:id/status', updateSellerOrderStatus);
+router.delete('/orders/:id', softDeleteSellerOrder);
+
+router.get('/profile', getSellerProfile);
+router.put('/profile', updateSellerProfile);
 
 export default router;

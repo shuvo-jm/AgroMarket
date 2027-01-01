@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'agromarket_bangladesh_secret_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // @desc Register User (Buyer or Farmer/Seller)
 // @route POST /api/auth/register

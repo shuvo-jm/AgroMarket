@@ -16,24 +16,15 @@ const formatDbDatetime = (dt) => {
   return dt;
 };
 
-// Helper to resolve seller ID from auth or demo fallback
+// Resolve seller identity exclusively from the authenticated seller profile.
 const resolveSellerId = async (req) => {
-  if (req.user?.sellerProfile?.id) {
-    return req.user.sellerProfile.id;
+  const sellerId = Number(req.user?.sellerProfile?.id);
+
+  if (!Number.isInteger(sellerId) || sellerId <= 0) {
+    throw new Error('Authenticated seller profile is required');
   }
-  if (req.user?.id) {
-    const [sellers] = await pool.query('SELECT id FROM sellers WHERE user_id = ?', [req.user.id]);
-    if (sellers.length > 0) return sellers[0].id;
-  }
-  if (req.query?.sellerId) {
-    const parsed = parseInt(req.query.sellerId);
-    if (!isNaN(parsed)) return parsed;
-  }
-  if (req.body?.sellerId) {
-    const parsed = parseInt(req.body.sellerId);
-    if (!isNaN(parsed)) return parsed;
-  }
-  return 1; // Default to main demo farmer (Rajshahi Mango Hub)
+
+  return sellerId;
 };
 
 // @desc Get Seller Public Storefront profile and active produce
